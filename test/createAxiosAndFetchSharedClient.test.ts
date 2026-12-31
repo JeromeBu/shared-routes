@@ -82,6 +82,75 @@ describe("createSharedCaller", () => {
     };
   });
 
+  describe("204 No Content", () => {
+    const emptyObject = z.object({}).strict();
+    const routes = defineRoutes({
+      remove: defineRoute({
+        method: "delete",
+        url: "/books",
+        responses: { 200: emptyObject, 204: emptyObject },
+      }),
+      asString: defineRoute({
+        method: "delete",
+        url: "/string",
+        responses: { 204: z.literal("") },
+      }),
+      requiresId: defineRoute({
+        method: "delete",
+        url: "/required",
+        responses: { 204: z.object({ id: z.number() }) },
+      }),
+    });
+    const mockAxios = (status: number, data = "") =>
+      axios.create({
+        adapter: async (config) => ({
+          config,
+          data,
+          status,
+          statusText: "",
+          headers: {},
+        }),
+      });
+
+    it("accepts an empty object schema for an empty Axios response", async () => {
+      const client = createAxiosSharedClient(routes, mockAxios(204));
+      expect((await client.remove()).body).toEqual({});
+    });
+
+    it.each([undefined, "application/json"])(
+      "accepts the same schema with fetch and content type %s",
+      async (contentType) => {
+        const headers = contentType ? { "Content-Type": contentType } : undefined;
+        const client = createFetchSharedClient(
+          routes,
+          async () => new Response(null, { status: 204, headers }),
+        );
+        expect((await client.remove()).body).toEqual({});
+      },
+    );
+
+    it("preserves an empty string when the schema accepts it", async () => {
+      const client = createAxiosSharedClient(routes, mockAxios(204));
+      expect((await client.asString()).body).toBe("");
+    });
+
+    it("still validates required fields", async () => {
+      const client = createAxiosSharedClient(routes, mockAxios(204));
+      await expect(client.requiresId()).rejects.toThrow("Received status: 204");
+    });
+
+    it.each([
+      [200, ""],
+      [204, "unexpected"],
+    ] as const)(
+      "does not substitute an object for %i with body %j",
+      async (status, data) => {
+        const client = createAxiosSharedClient(routes, mockAxios(status, data));
+        await expect(client.remove()).rejects.toThrow(`Received status: ${status}`);
+      },
+    );
+  });
+
   describe("Actually calling an endpoint", () => {
     let sideEffects: any[] = [];
 

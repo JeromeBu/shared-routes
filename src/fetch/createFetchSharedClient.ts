@@ -162,6 +162,9 @@ export const createFetchHandlerCreator =
   };
 
 const responseTypeToResponseBody = (res: Response) => {
+  // A 204 has no body to decode, even when the server sends a JSON content type.
+  if (res.status === 204) return res.text();
+
   const contentType = res.headers.get("content-type")?.toLowerCase() || "";
 
   if (

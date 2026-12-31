@@ -109,6 +109,12 @@ export const validateSchemaWithExplicitError = <R extends UnknownSharedRoute>({
     if (!schema) throw explicitError({ message: "No schema found for this status." });
     const result = standardValidate(schema, params);
     if (!result.issues) return result.value;
+    // Axios and fetch can represent a missing body as an empty string.
+    // Only fall back to the usual empty object if the schema rejected that string.
+    if (responseStatus === 204 && params === "") {
+      const emptyBody = standardValidate(schema, {});
+      if (!emptyBody.issues) return emptyBody.value;
+    }
     throw explicitError({
       issues: result.issues,
     });
